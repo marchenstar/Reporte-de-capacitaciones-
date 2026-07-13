@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Panel de Capacitaciones</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --ink:#1F2A3C;
+    --ink-soft:#4C5A6E;
+    --paper:#F5F6F2;
+    --card:#FFFFFF;
+    --line:#DADFD8;
+    --teal:#1E8A7A;
+    --teal-bg:#E4F2EE;
+    --amber:#B9791C;
+    --amber-bg:#FBF0DD;
+    --coral:#B23F32;
+    --coral-bg:#FBE7E3;
+    --navy:#1F2A3C;
+    --mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--paper);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 22px 80px;}
+
+  /* ---- Header ---- */
+  .board-head{display:flex;justify-content:space-between;align-items:flex-end;
+    border-bottom:3px solid var(--ink);padding-bottom:14px;margin-bottom:26px;gap:16px;flex-wrap:wrap;}
+  .board-head .eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-soft);font-weight:700;margin-bottom:4px;}
+  .board-head h1{margin:0;font-size:26px;letter-spacing:-.01em;}
+  .board-meta{text-align:right;font-size:12.5px;color:var(--ink-soft);line-height:1.5;}
+  .board-meta b{color:var(--ink);}
+
+  /* ---- Upload stage ---- */
+  .stage{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px;}
+  @media(max-width:760px){.stage{grid-template-columns:1fr;}}
+  .drop{background:var(--card);border:2px dashed var(--line);border-radius:10px;padding:22px;
+    text-align:center;cursor:pointer;transition:border-color .15s,background .15s;position:relative;}
+  .drop:hover{border-color:var(--teal);background:var(--teal-bg);}
+  .drop.filled{border-style:solid;border-color:var(--teal);background:var(--teal-bg);}
+  .drop .tag{display:inline-block;font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;
+    font-weight:700;color:var(--teal);background:#fff;border:1px solid var(--teal);border-radius:20px;
+    padding:3px 10px;margin-bottom:10px;}
+  .drop h3{margin:0 0 4px;font-size:15px;}
+  .drop p{margin:0;font-size:12.5px;color:var(--ink-soft);}
+  .drop .fname{margin-top:10px;font-size:12.5px;font-family:var(--mono);color:var(--navy);
+    background:#fff;border:1px solid var(--line);border-radius:6px;padding:5px 8px;display:none;word-break:break-all;}
+  .drop input{display:none;}
+
+  .go-row{display:flex;justify-content:center;margin:20px 0 6px;}
+  #processBtn{background:var(--ink);color:#fff;border:none;padding:12px 30px;font-size:14px;
+    font-weight:700;letter-spacing:.03em;border-radius:8px;cursor:pointer;opacity:.4;pointer-events:none;transition:opacity .15s,transform .1s;}
+  #processBtn.ready{opacity:1;pointer-events:auto;}
+  #processBtn.ready:hover{transform:translateY(-1px);}
+  .err{color:var(--coral);text-align:center;font-size:13px;margin-top:8px;display:none;}
+
+  #dash{display:none;}
+
+  /* ---- summary cards ---- */
+  .cards{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:26px 0;}
+  @media(max-width:900px){.cards{grid-template-columns:repeat(2,1fr);}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;}
+  .card .num{font-size:26px;font-weight:800;letter-spacing:-.02em;}
+  .card .lbl{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink-soft);font-weight:700;margin-top:2px;}
+  .card.teal .num{color:var(--teal);}
+  .card.amber .num{color:var(--amber);}
+  .card.coral .num{color:var(--coral);}
+
+  /* ---- supervisor overview table ---- */
+  .section-title{display:flex;align-items:baseline;gap:10px;margin:34px 0 12px;}
+  .section-title h2{font-size:16px;margin:0;letter-spacing:-.01em;}
+  .section-title .rule{flex:1;height:1px;background:var(--line);}
+
+  table.overview{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px;}
+  table.overview th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-soft);
+    background:#F0F1EC;padding:10px 12px;border-bottom:1px solid var(--line);}
+  table.overview td{padding:9px 12px;border-bottom:1px solid var(--line);}
+  table.overview tr:last-child td{border-bottom:none;}
+  table.overview td.num,table.overview th.num{text-align:right;font-variant-numeric:tabular-nums;}
+  .badge-count{display:inline-block;min-width:22px;text-align:center;padding:2px 6px;border-radius:5px;font-weight:700;font-size:12px;}
+  .badge-count.zero{color:#9AA3AC;background:transparent;}
+  .badge-count.amber{background:var(--amber-bg);color:var(--amber);}
+  .badge-count.coral{background:var(--coral-bg);color:var(--coral);}
+
+  /* ---- filters ---- */
+  .filters{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:8px 0 4px;}
+  .filters select, .filters input[type=text]{font-size:13px;padding:8px 10px;border:1px solid var(--line);
+    border-radius:7px;background:#fff;color:var(--ink);}
+  .filters label.chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-soft);cursor:pointer;
+    border:1px solid var(--line);padding:7px 12px;border-radius:7px;background:#fff;}
+  .filters label.chk input{accent-color:var(--teal);}
+
+  /* ---- course accordion ---- */
+  .course{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:12px;overflow:hidden;}
+  .course-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;cursor:pointer;gap:12px;}
+  .course-head:hover{background:#FAFAF7;}
+  .course-head .ctitle{font-weight:700;font-size:14.5px;}
+  .course-head .cmeta{font-size:11.5px;color:var(--ink-soft);margin-top:2px;font-weight:500;}
+  .course-head .chevron{font-size:12px;color:var(--ink-soft);transition:transform .15s;flex:none;}
+  .course.open .chevron{transform:rotate(90deg);}
+  .course-stats{display:flex;gap:8px;flex:none;}
+  .pill{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:20px;letter-spacing:.02em;}
+  .pill.amber{background:var(--amber-bg);color:var(--amber);}
+  .pill.ok{background:var(--teal-bg);color:var(--teal);}
+
+  .course-body{display:none;border-top:1px solid var(--line);padding:14px 16px 18px;}
+  .course.open .course-body{display:block;}
+
+  .sup-block{margin-bottom:16px;}
+  .sup-block:last-child{margin-bottom:0;}
+  .sup-block .sup-name{font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;font-weight:800;
+    color:var(--navy);margin-bottom:6px;display:flex;align-items:center;gap:8px;}
+  .sup-block .sup-name .n{font-size:10.5px;font-weight:700;color:var(--ink-soft);text-transform:none;letter-spacing:0;}
+  .sup-block.no-sup .sup-name{color:var(--coral);}
+  .sup-block.no-sup{border:1px dashed var(--coral);border-radius:8px;padding:10px 10px 4px;background:var(--coral-bg);}
+
+  table.people{width:100%;border-collapse:collapse;font-size:12.8px;}
+  table.people th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink-soft);
+    padding:6px 8px;border-bottom:1px solid var(--line);}
+  table.people td{padding:7px 8px;border-bottom:1px solid #EEF0EA;}
+  table.people tr:last-child td{border-bottom:none;}
+  table.people tr.pending{background:#FCFAF3;}
+  .dni{font-family:var(--mono);font-size:11.5px;color:var(--ink-soft);}
+  .status{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:20px;white-space:nowrap;}
+  .status.ok{background:var(--teal-bg);color:var(--teal);}
+  .status.pend{background:var(--amber-bg);color:var(--amber);}
+  .status.bad{background:var(--coral-bg);color:var(--coral);}
+  .nota-val{font-weight:700;font-family:var(--mono);}
+
+  .empty-row{color:var(--ink-soft);font-size:12.5px;padding:6px 8px;}
+  .reset-row{text-align:center;margin-top:30px;}
+  .reset-row button{background:none;border:1px solid var(--line);color:var(--ink-soft);padding:8px 16px;
+    border-radius:7px;font-size:12.5px;cursor:pointer;}
+  .reset-row button:hover{border-color:var(--ink);color:var(--ink);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="board-head">
+    <div>
+      <div class="eyebrow">Seguimiento de capacitaciones</div>
+      <h1>Panel de control por supervisor</h1>
+    </div>
+    <div class="board-meta" id="metaBox">Carga los dos archivos para comenzar</div>
+  </div>
+
+  <div id="uploadStage">
+    <div class="stage">
+      <label class="drop" id="drop1">
+        <span class="tag">Archivo 1</span>
+        <h3>Base de datos de capacitación</h3>
+        <p>El reporte de participantes exportado (asistencia, nota, encuesta)</p>
+        <div class="fname" id="fname1"></div>
+        <input type="file" id="file1" accept=".xlsx,.xls">
+      </label>
+      <label class="drop" id="drop2">
+        <span class="tag">Archivo 2</span>
+        <h3>Personal y supervisor a cargo</h3>
+        <p>Listado con DNI, nombre y supervisor de cada trabajador</p>
+        <div class="fname" id="fname2"></div>
+        <input type="file" id="file2" accept=".xlsx,.xls">
+      </label>
+    </div>
+    <div class="go-row"><button id="processBtn">Generar panel</button></div>
+    <div class="err" id="errBox"></div>
+  </div>
+
+  <div id="dash">
+
+    <div class="cards">
+      <div class="card"><div class="num" id="cTotal">0</div><div class="lbl">Registros de capacitación</div></div>
+      <div class="card amber"><div class="num" id="cAsis">0</div><div class="lbl">Sin marcar asistencia</div></div>
+      <div class="card amber"><div class="num" id="cNota">0</div><div class="lbl">Sin nota registrada</div></div>
+      <div class="card amber"><div class="num" id="cEnc">0</div><div class="lbl">Encuesta pendiente</div></div>
+      <div class="card coral"><div class="num" id="cSinSup">0</div><div class="lbl">Personal sin supervisor</div></div>
+    </div>
+
+    <div class="section-title"><h2>Resumen por supervisor</h2><div class="rule"></div></div>
+    <table class="overview">
+      <thead><tr>
+        <th>Supervisor</th>
+        <th class="num">Personal</th>
+        <th class="num">Asistencia pendiente</th>
+        <th class="num">Nota pendiente</th>
+        <th class="num">Encuesta pendiente</th>
+      </tr></thead>
+      <tbody id="overviewBody"></tbody>
+    </table>
+
+    <div class="section-title"><h2>Detalle por curso</h2><div class="rule"></div></div>
+    <div class="filters">
+      <select id="fCurso"></select>
+      <select id="fSup"></select>
+      <input type="text" id="fSearch" placeholder="Buscar nombre o DNI...">
+      <label class="chk"><input type="checkbox" id="fOnlyPending" checked> Mostrar solo con pendientes</label>
+    </div>
+
+    <div id="courses"></div>
+
+    <div class="reset-row"><button id="resetBtn">Cargar otros archivos</button></div>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  const norm = s => (s===null||s===undefined) ? '' :
+    String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const cleanDni = s => (s===null||s===undefined) ? '' : String(s).trim().replace(/\.0$/,'');
+
+  let f1data=null, f2data=null;
+
+  function setupDrop(dropId, inputId, fnameId, onLoad){
+    const drop=document.getElementById(dropId), input=document.getElementById(inputId), fname=document.getElementById(fnameId);
+    drop.addEventListener('click', e=>{ input.click(); });
+    input.addEventListener('change', e=>{
+      const file = e.target.files[0];
+      if(!file) return;
+      fname.style.display='block'; fname.textContent=file.name;
+      drop.classList.add('filled');
+      const reader = new FileReader();
+      reader.onload = ev=>{
+        const wb = XLSX.read(new Uint8Array(ev.target.result), {type:'array', cellDates:true});
+        onLoad(wb);
+        checkReady();
+      };
+      reader.readAsArrayBuffer(file);
+    });
+    ['dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.style.borderColor='var(--teal)';}));
+    drop.addEventListener('drop', e=>{
+      e.preventDefault();
+      if(e.dataTransfer.files[0]){ input.files = e.dataTransfer.files; input.dispatchEvent(new Event('change')); }
+    });
+  }
+
+  function sheetToMatrix(wb){
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    return XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:null});
+  }
+
+  function findHeaderRow(matrix, required){
+    for(let r=0;r<Math.min(matrix.length,25);r++){
+      const row = (matrix[r]||[]).map(norm);
+      if(required.every(h=>row.includes(h))) return r;
+    }
+    return -1;
+  }
+
+  setupDrop('drop1','file1','fname1', wb=>{ f1data = sheetToMatrix(wb); });
+  setupDrop('drop2','file2','fname2', wb=>{ f2data = sheetToMatrix(wb); });
+
+  function checkReady(){
+    document.getElementById('processBtn').classList.toggle('ready', !!(f1data && f2data));
+  }
+
+  document.getElementById('processBtn').addEventListener('click', ()=>{
+    const errBox = document.getElementById('errBox');
+    errBox.style.display='none';
+    try{
+      process(f1data, f2data);
+    }catch(e){
+      console.error(e);
+      errBox.textContent = 'No se pudo procesar los archivos: ' + e.message + '. Verifica que sean los formatos esperados.';
+      errBox.style.display='block';
+    }
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', ()=>{
+    document.getElementById('dash').style.display='none';
+    document.getElementById('uploadStage').style.display='block';
+    document.getElementById('metaBox').textContent='Carga los dos archivos para comenzar';
+    f1data=null; f2data=null;
+    ['file1','file2'].forEach(id=>document.getElementById(id).value='');
+    ['fname1','fname2'].forEach(id=>{document.getElementById(id).style.display='none';});
+    document.getElementById('drop1').classList.remove('filled');
+    document.getElementById('drop2').classList.remove('filled');
+    checkReady();
+  });
+
+  let STATE = null;
+
+  function process(reportMatrix, supMatrix){
+    // ---- Supervisores file ----
+    const supHeaderRow = findHeaderRow(supMatrix, ['dni','supervisor']);
+    if(supHeaderRow === -1) throw new Error('No se encontró una fila de encabezado con columnas DNI y Supervisor en el archivo de personal');
+    const supHeaders = supMatrix[supHeaderRow].map(norm);
+    const supIdx = {
+      dni: supHeaders.indexOf('dni'),
+      nombre: supHeaders.indexOf('nombres') !== -1 ? supHeaders.indexOf('nombres') : supHeaders.indexOf('nombre'),
+      supervisor: supHeaders.indexOf('supervisor')
+    };
+    const supervisorMap = {};
+    for(let r=supHeaderRow+1; r<supMatrix.length; r++){
+      const row = supMatrix[r];
+      if(!row) continue;
+      const dni = cleanDni(row[supIdx.dni]);
+      if(!dni) continue;
+      supervisorMap[dni] = {
+        nombre: supIdx.nombre!==-1 ? row[supIdx.nombre] : '',
+        supervisor: (row[supIdx.supervisor]||'').toString().trim()
+      };
+    }
+
+    // ---- Report file ----
+    const repHeaderRow = findHeaderRow(reportMatrix, ['dni','curso','asistencia']);
+    if(repHeaderRow === -1) throw new Error('No se encontró una fila de encabezado con columnas DNI, Curso y Asistencia en la base de datos');
+    const rawHeaders = reportMatrix[repHeaderRow].map(norm);
+
+    const indicesOf = name => rawHeaders.reduce((acc,h,i)=>{ if(h===name) acc.push(i); return acc; },[]);
+    const first = arr => arr.length ? arr[0] : -1;
+
+    const dniIdx = first(indicesOf('dni'));
+    const nombresIdx = first(indicesOf('nombres'));
+    const cursoIdx = first(indicesOf('curso'));
+    const asistenciaIdx = first(indicesOf('asistencia'));
+    const encuestaIdx = first(indicesOf('estado encuesta'));
+    const examenFinalIdx = first(indicesOf('examen final'));
+    const examenEntradaIdx = first(indicesOf('examen de entrada'));
+    const fechaInicioIdx = first(indicesOf('fecha de inicio'));
+    const fechaFinIdx = first(indicesOf('fecha de fin'));
+
+    const notaCandidates = indicesOf('nota');
+    const condCandidates = indicesOf('condicion');
+    function pickAfter(candidates, afterIdx){
+      if(candidates.length===0) return -1;
+      if(afterIdx===-1) return candidates[0];
+      const after = candidates.filter(i=>i>afterIdx && (examenEntradaIdx===-1 || i<examenEntradaIdx));
+      return after.length ? after[0] : candidates[0];
+    }
+    const notaIdx = pickAfter(notaCandidates, examenFinalIdx);
+    const condIdx = pickAfter(condCandidates, examenFinalIdx);
+
+    if(dniIdx===-1 || cursoIdx===-1 || asistenciaIdx===-1) throw new Error('Faltan columnas clave (DNI, Curso o Asistencia) en la base de datos');
+
+    // meta (fecha / operacion) from rows above header
+    let metaFecha='', metaOp='';
+    for(let r=0;r<repHeaderRow;r++){
+      const row = reportMatrix[r]||[];
+      const label = norm(row[0]);
+      if(label.indexOf('fecha')!==-1) metaFecha = row[1];
+      if(label.indexOf('operacion')!==-1) metaOp = row[1];
+    }
+
+    const records = [];
+    for(let r=repHeaderRow+1; r<reportMatrix.length; r++){
+      const row = reportMatrix[r];
+      if(!row) continue;
+      const dni = cleanDni(row[dniIdx]);
+      if(!dni) continue;
+      const curso = (row[cursoIdx]||'Sin curso especificado').toString().trim();
+      const asistRaw = norm(row[asistenciaIdx]);
+      const pendienteAsistencia = asistRaw !== 'si';
+      const notaRaw = notaIdx!==-1 ? row[notaIdx] : null;
+      const condRaw = condIdx!==-1 ? norm(row[condIdx]) : '';
+      const pendienteNota = (notaRaw===null || notaRaw==='' || condRaw==='pendiente' || condRaw==='');
+      const encRaw = encuestaIdx!==-1 ? norm(row[encuestaIdx]) : '';
+      const pendienteEncuesta = encRaw !== 'evaluado';
+
+      const supInfo = supervisorMap[dni];
+      const nombreReporte = nombresIdx!==-1 ? row[nombresIdx] : '';
+      const nombre = (supInfo && supInfo.nombre) ? supInfo.nombre : nombreReporte;
+      const supervisor = supInfo && supInfo.supervisor ? supInfo.supervisor : null;
+
+      records.push({
+        dni, nombre, curso, supervisor,
+        pendienteAsistencia, pendienteNota, pendienteEncuesta,
+        notaValor: (notaRaw!==null && notaRaw!=='') ? notaRaw : null,
+        condicion: condRaw,
+        fechaInicio: fechaInicioIdx!==-1 ? row[fechaInicioIdx] : null,
+        fechaFin: fechaFinIdx!==-1 ? row[fechaFinIdx] : null
+      });
+    }
+
+    STATE = { records, metaFecha, metaOp };
+    render();
+  }
+
+  function fmtDate(v){
+    if(!v) return '';
+    if(v instanceof Date) return v.toLocaleDateString('es-PE', {day:'2-digit',month:'short'});
+    return String(v).slice(0,10);
+  }
+
+  function render(){
+    document.getElementById('uploadStage').style.display='none';
+    document.getElementById('dash').style.display='block';
+
+    const { records, metaFecha, metaOp } = STATE;
+
+    const metaBox = document.getElementById('metaBox');
+    metaBox.innerHTML = (metaOp ? '<b>'+metaOp+'</b><br>' : '') + (metaFecha ? 'Periodo desde ' + metaFecha : '');
+
+    // summary
+    const total = records.length;
+    const nAsis = records.filter(r=>r.pendienteAsistencia).length;
+    const nNota = records.filter(r=>r.pendienteNota).length;
+    const nEnc = records.filter(r=>r.pendienteEncuesta).length;
+    const sinSupDNIs = new Set(records.filter(r=>!r.supervisor).map(r=>r.dni));
+    document.getElementById('cTotal').textContent = total;
+    document.getElementById('cAsis').textContent = nAsis;
+    document.getElementById('cNota').textContent = nNota;
+    document.getElementById('cEnc').textContent = nEnc;
+    document.getElementById('cSinSup').textContent = sinSupDNIs.size;
+
+    // overview by supervisor
+    const supMap = {};
+    records.forEach(r=>{
+      const key = r.supervisor || '__SIN__';
+      if(!supMap[key]) supMap[key] = {personal:new Set(), asis:0, nota:0, enc:0};
+      supMap[key].personal.add(r.dni);
+      if(r.pendienteAsistencia) supMap[key].asis++;
+      if(r.pendienteNota) supMap[key].nota++;
+      if(r.pendienteEncuesta) supMap[key].enc++;
+    });
+    const overviewBody = document.getElementById('overviewBody');
+    overviewBody.innerHTML='';
+    const supNames = Object.keys(supMap).filter(k=>k!=='__SIN__').sort((a,b)=>a.localeCompare(b,'es'));
+    supNames.forEach(name=>{
+      overviewBody.appendChild(overviewRow(name, supMap[name], false));
+    });
+    if(supMap['__SIN__']){
+      overviewBody.appendChild(overviewRow('Sin supervisor asignado', supMap['__SIN__'], true));
+    }
+
+    function overviewRow(name, d, isSin){
+      const tr = document.createElement('tr');
+      const badge = (n)=> n===0 ? '<span class="badge-count zero">0</span>' :
+        '<span class="badge-count '+(isSin?'coral':'amber')+'">'+n+'</span>';
+      tr.innerHTML = '<td style="'+(isSin?'color:var(--coral);font-weight:700;':'font-weight:600;')+'">'+name+'</td>'+
+        '<td class="num">'+d.personal.size+'</td>'+
+        '<td class="num">'+badge(d.asis)+'</td>'+
+        '<td class="num">'+badge(d.nota)+'</td>'+
+        '<td class="num">'+badge(d.enc)+'</td>';
+      return tr;
+    }
+
+    // filters population
+    const cursos = [...new Set(records.map(r=>r.curso))].sort((a,b)=>a.localeCompare(b,'es'));
+    const fCurso = document.getElementById('fCurso');
+    fCurso.innerHTML = '<option value="">Todos los cursos</option>' + cursos.map(c=>'<option>'+c+'</option>').join('');
+    const fSup = document.getElementById('fSup');
+    fSup.innerHTML = '<option value="">Todos los supervisores</option>' +
+      supNames.map(s=>'<option>'+s+'</option>').join('') +
+      (supMap['__SIN__'] ? '<option value="__SIN__">Sin supervisor asignado</option>' : '');
+
+    [fCurso, fSup, document.getElementById('fOnlyPending')].forEach(el=>el.addEventListener('change', renderCourses));
+    document.getElementById('fSearch').addEventListener('input', renderCourses);
+
+    renderCourses();
+  }
+
+  function renderCourses(){
+    const { records } = STATE;
+    const cursoFilter = document.getElementById('fCurso').value;
+    const supFilter = document.getElementById('fSup').value;
+    const onlyPending = document.getElementById('fOnlyPending').checked;
+    const search = norm(document.getElementById('fSearch').value);
+
+    const cursos = [...new Set(records.map(r=>r.curso))].sort((a,b)=>a.localeCompare(b,'es'));
+    const container = document.getElementById('courses');
+    container.innerHTML = '';
+
+    cursos.forEach((curso, ci)=>{
+      if(cursoFilter && curso !== cursoFilter) return;
+      let rows = records.filter(r=>r.curso===curso);
+      if(search) rows = rows.filter(r=> norm(r.nombre).includes(search) || r.dni.includes(search));
+
+      const totalPend = rows.filter(r=>r.pendienteAsistencia||r.pendienteNota||r.pendienteEncuesta).length;
+
+      const courseEl = document.createElement('div');
+      courseEl.className = 'course' + (ci===0 && !cursoFilter ? '' : '');
+      const first = rows[0];
+      const fechaLabel = first ? [fmtDate(first.fechaInicio), fmtDate(first.fechaFin)].filter(Boolean).join(' – ') : '';
+
+      const head = document.createElement('div');
+      head.className='course-head';
+      head.innerHTML = '<div><div class="ctitle">'+curso+'</div>'+
+        '<div class="cmeta">'+rows.length+' participante(s)'+(fechaLabel? ' · '+fechaLabel : '')+'</div></div>'+
+        '<div class="course-stats">'+
+          (totalPend>0 ? '<span class="pill amber">'+totalPend+' con pendientes</span>' : '<span class="pill ok">Al día</span>')+
+        '</div>'+
+        '<div class="chevron">&#9656;</div>';
+      head.addEventListener('click', ()=> courseEl.classList.toggle('open'));
+
+      const body = document.createElement('div');
+      body.className='course-body';
+
+      // group by supervisor within this filtered set
+      let bySup = {};
+      rows.forEach(r=>{
+        if(supFilter){
+          if(supFilter==='__SIN__' && r.supervisor) return;
+          if(supFilter!=='__SIN__' && r.supervisor !== supFilter) return;
+        }
+        const key = r.supervisor || '__SIN__';
+        if(!bySup[key]) bySup[key]=[];
+        bySup[key].push(r);
+      });
+
+      const supKeys = Object.keys(bySup).filter(k=>k!=='__SIN__').sort((a,b)=>a.localeCompare(b,'es'));
+      let anyContent = false;
+
+      supKeys.forEach(sup=>{
+        let list = bySup[sup];
+        if(onlyPending) list = list.filter(r=>r.pendienteAsistencia||r.pendienteNota||r.pendienteEncuesta);
+        if(!list.length) return;
+        anyContent = true;
+        body.appendChild(buildSupBlock(sup, list, false));
+      });
+
+      if(bySup['__SIN__']){
+        let list = bySup['__SIN__'];
+        if(onlyPending) list = list.filter(r=>r.pendienteAsistencia||r.pendienteNota||r.pendienteEncuesta);
+        if(list.length){
+          anyContent = true;
+          body.appendChild(buildSupBlock('Sin supervisor asignado', list, true));
+        }
+      }
+
+      if(!anyContent){
+        const p = document.createElement('div');
+        p.className='empty-row';
+        p.textContent = onlyPending ? 'Nadie con pendientes en este curso para el filtro seleccionado.' : 'Sin registros para el filtro seleccionado.';
+        body.appendChild(p);
+      }
+
+      courseEl.appendChild(head);
+      courseEl.appendChild(body);
+      container.appendChild(courseEl);
+    });
+
+    if(!container.children.length){
+      container.innerHTML = '<div class="empty-row">No hay cursos que coincidan con los filtros.</div>';
+    }
+  }
+
+  function buildSupBlock(name, list, isSin){
+    const wrap = document.createElement('div');
+    wrap.className = 'sup-block' + (isSin ? ' no-sup' : '');
+    const title = document.createElement('div');
+    title.className='sup-name';
+    title.innerHTML = (isSin ? '&#9888; ' : '') + name + ' <span class="n">('+list.length+')</span>';
+    wrap.appendChild(title);
+
+    const table = document.createElement('table');
+    table.className='people';
+    table.innerHTML = '<thead><tr><th>Nombre</th><th>DNI</th><th>Asistencia</th><th>Nota</th><th>Encuesta</th></tr></thead>';
+    const tbody = document.createElement('tbody');
+    list.sort((a,b)=>a.nombre.localeCompare(b.nombre,'es')).forEach(r=>{
+      const tr = document.createElement('tr');
+      const hasPending = r.pendienteAsistencia||r.pendienteNota||r.pendienteEncuesta;
+      if(hasPending) tr.className='pending';
+
+      const asisHtml = r.pendienteAsistencia ? '<span class="status pend">Pendiente</span>' : '<span class="status ok">Marcada</span>';
+
+      let notaHtml;
+      if(r.pendienteNota){
+        notaHtml = '<span class="status pend">Pendiente</span>';
+      }else{
+        const isBad = r.condicion==='desaprobado';
+        notaHtml = '<span class="nota-val" style="'+(isBad?'color:var(--coral)':'color:var(--teal)')+'">'+r.notaValor+'</span>';
+      }
+
+      const encHtml = r.pendienteEncuesta ? '<span class="status pend">Pendiente</span>' : '<span class="status ok">Realizada</span>';
+
+      tr.innerHTML = '<td>'+r.nombre+'</td><td class="dni">'+r.dni+'</td>'+
+        '<td>'+asisHtml+'</td><td>'+notaHtml+'</td><td>'+encHtml+'</td>';
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    return wrap;
+  }
+
+})();
+</script>
+</body>
+</html>
